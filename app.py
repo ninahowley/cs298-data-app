@@ -84,13 +84,20 @@ st.markdown(
         right: 0;
         z-index: 999990;
         background-color: #f8fafc;
-        padding: 0.65rem 2rem;
+        padding: 0.65rem 7rem 0.65rem 2rem;
         border-bottom: 2px solid #cbd5e1;
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 0.5rem;
+        justify-content: space-between;
+        gap: 0.75rem;
         box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    .nav-links {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
     }
     .top-navbar a {
         text-decoration: none;
@@ -107,6 +114,14 @@ st.markdown(
         background-color: #e2e8f0;
         color: #0f172a;
         border-color: #94a3b8;
+    }
+    .nav-note {
+        margin-left: auto;
+        text-align: right;
+        font-size: 0.78rem;
+        color: #475569;
+        line-height: 1.3;
+        max-width: 440px;
     }
     .section-anchor {
         scroll-margin-top: 4.75rem;
@@ -146,17 +161,21 @@ st.markdown(
     </style>
 
     <div class="top-navbar">
-        <a href="#timeline">1. Ideology Timeline</a>
-        <a href="#ideology-share">2. Ideology Share</a>
-        <a href="#category-matrix">3. Category Matrix</a>
-        <a href="#device-trajectory">4. Device Trajectory</a>
-        <a href="#leaderboard">5. Account Leaderboard</a>
-        <a href="#raw-data">6. Raw Data</a>
+        <div class="nav-links">
+            <a href="#timeline">1. Ideology Timeline</a>
+            <a href="#ideology-share">2. Ideology Share</a>
+            <a href="#category-matrix">3. Category Matrix</a>
+            <a href="#device-trajectory">4. Device Trajectory</a>
+            <a href="#leaderboard">5. Account Leaderboard</a>
+            <a href="#raw-data">6. Raw Data</a>
+        </div>
+        <div class="nav-note">
+            Note: account category and ideology are labelled by Qwen2.5-14B-Instruct-AWQ. Accounts labeled 'left' or 'right' have a 90.63% agreement with human annotators.
+        </div>
     </div>
     """,
     unsafe_allow_html=True,
 )
-
 
 def section_divider():
     st.markdown('<hr class="bold-divider">', unsafe_allow_html=True)
