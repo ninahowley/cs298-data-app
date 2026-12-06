@@ -2,133 +2,302 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-st.set_page_config(page_title="Instagram Typology Exploration", layout="wide")
+st.set_page_config(page_title="Instagram Ideology Exploration", layout="wide")
 
 
 @st.cache_data
 def load_data():
     df = pd.read_csv("data/cleaned_data.csv", encoding="utf-8")
     for col in [
-        "account_nature",
         "account_category",
-        "account_typology",
         "account_ideology",
+        "device_ideology",
     ]:
-        df[col] = df[col].fillna("unknown").astype(str).str.lower().str.strip()
-    df["device_ideology"] = df["device_ideology"].fillna("unknown").astype(str).str.lower().str.strip()
-    df = df[(df["account_ideology"] != "unknown") & (df["account_category"] != ("UNKNOWN" or "unknown"))]
+        if col in df.columns:
+            df[col] = df[col].fillna("unknown").astype(str).str.lower().str.strip()
+
+    df = df[
+        (df["account_ideology"] != "unknown")
+        & (df["account_category"] != "unknown")
+    ].copy()
+
+    df = df.sort_values("relative_capture_time").reset_index(drop=True)
+
+    if "ideology_relative_capture_time" not in df.columns:
+        df["ideology_relative_capture_time"] = (
+            df.groupby("device_ideology").cumcount() + 1
+        )
+
+    if "device_relative_capture_time" not in df.columns:
+        df["device_relative_capture_time"] = (
+            df.groupby("device_id").cumcount() + 1
+        )
+
     return df
 
 
 data_df = load_data()
 
 # --- Color Scheme & Y-Axis Order ---
-TYPOLOGY_COLORS = {
-    "leftward progressive": "#174d79",
-    "loyal liberal": "#12689b",
-    "left-out left": "#5a7dbe",
-    "order and opportunity left": "#61a9bf",
-    "tuned-out middle": "#cebf48",
-    "pragmatic and polite right": "#ce703f",
-    "unconventional right": "#f18878",
-    "faith first conservative": "#c13c29",
-    "no apologies right": "#912e20",
-    "not applicable": "#747474",
-}
-
-TYPOLOGY_ORDER = list(TYPOLOGY_COLORS.keys())
-
 IDEOLOGY_COLORS = {
-    "left": "#174d79",
-    "center-left": "#5a7dbe",
-    "center": "#cebf48",
-    "moderate": "#cebf48",
-    "center-right": "#ce703f",
-    "right": "#912e20",
-    "non-political": "#747474",
+    "left": "#5b8ae2",
+    "moderate": "#9e9e9e",
+    "right": "#e25b5b",
     "not applicable": "#747474",
 }
 
-# --- Sidebar Controls ---
-st.sidebar.header("Filters")
-
-show_non_political = st.sidebar.toggle(
-    "Include non-political accounts", value=False
-)
-
-all_categories = sorted(data_df["account_category"].unique().tolist())
-selected_categories = st.sidebar.multiselect(
-    "Account Categories", options=all_categories, default=all_categories
-)
-
-all_ideologies = sorted(data_df["account_ideology"].unique().tolist())
-selected_ideologies = st.sidebar.multiselect(
-    "Account Ideology", options=all_ideologies, default=all_ideologies
-)
-
-color_by = st.sidebar.radio(
-    "Color Dots By",
-    options=["account_ideology", "account_typology"],
-    index=0,
-    format_func=lambda x: x.replace("_", " ").title(),
-)
-
-# --- Filter Logic ---
-filtered_df = data_df[
-    (data_df["account_category"].isin(selected_categories))
-    & (data_df["account_ideology"].isin(selected_ideologies))
+IDEOLOGY_ORDER = [
+    "left",
+    "moderate",
+    "right",
+    "not applicable",
 ]
 
-if not show_non_political:
-    filtered_df = filtered_df[
-        (filtered_df["account_nature"] != "non-political")
-        & (filtered_df["account_ideology"] != "non-political")
+NON_POLITICAL_VALUES = {"non-political", "not applicable"}
+ALL_CATEGORIES = sorted(data_df["account_category"].unique().tolist())
+ALL_IDEOLOGIES = sorted(data_df["account_ideology"].unique().tolist())
+
+
+# --- Global Styling & Fixed Top Navbar ---
+st.markdown(
+    """
+    <style>
+    html {
+        scroll-behavior: smooth;
+    }
+    header[data-testid="stHeader"] {
+        background: transparent !important;
+        pointer-events: none;
+    }
+    header[data-testid="stHeader"] * {
+        pointer-events: auto;
+    }
+    .block-container {
+        padding-top: 4.5rem;
+        padding-bottom: 4rem;
+        max-width: 1440px;
+    }
+    .top-navbar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 999990;
+        background-color: #f8fafc;
+        padding: 0.65rem 2rem;
+        border-bottom: 2px solid #cbd5e1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    .top-navbar a {
+        text-decoration: none;
+        color: #1e293b;
+        background-color: #ffffff;
+        padding: 0.42rem 0.9rem;
+        border-radius: 4px;
+        font-size: 0.875rem;
+        font-weight: 600;
+        border: 1px solid #cbd5e1;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .top-navbar a:hover {
+        background-color: #e2e8f0;
+        color: #0f172a;
+        border-color: #94a3b8;
+    }
+    .section-anchor {
+        scroll-margin-top: 4.75rem;
+    }
+    .bold-divider {
+        border: none;
+        border-top: 3px solid #cbd5e1;
+        margin: 3rem 0 2.5rem 0;
+    }
+    h2 {
+        color: #0f172a;
+        letter-spacing: -0.01em;
+        padding-bottom: 0.5rem;
+    }
+    /* Force neutral slate grey across all filter cards, tags, pills, and radio controls */
+    [data-testid="stVerticalBlockBorderWrapper"] {
+        background-color: #f8fafc !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 8px !important;
+    }
+    [data-baseweb="tag"] {
+        background-color: #475569 !important;
+        color: #ffffff !important;
+    }
+    [data-baseweb="tag"] span, [data-baseweb="tag"] svg {
+        color: #ffffff !important;
+        fill: #ffffff !important;
+    }
+    [data-baseweb="radio"] input {
+        accent-color: #475569 !important;
+    }
+    button[kind="pillsActive"] {
+        background-color: #475569 !important;
+        border-color: #475569 !important;
+        color: #ffffff !important;
+    }
+    </style>
+
+    <div class="top-navbar">
+        <a href="#timeline">1. Ideology Timeline</a>
+        <a href="#ideology-share">2. Ideology Share</a>
+        <a href="#category-matrix">3. Category Matrix</a>
+        <a href="#device-trajectory">4. Device Trajectory</a>
+        <a href="#leaderboard">5. Account Leaderboard</a>
+        <a href="#raw-data">6. Raw Data</a>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+def section_divider():
+    st.markdown('<hr class="bold-divider">', unsafe_allow_html=True)
+
+
+# --- Helper: Compact Grey Left Filter Panel ---
+def render_filter_panel(
+    key_prefix,
+    single_select_fn=None,
+    default_non_political=False,
+    default_moderate=False,
+):
+    """
+    Renders toggles + optional section-specific single-select controls at top,
+    followed by compact Account Ideology pills and a Category selector popover.
+    """
+    show_np = st.toggle(
+        "Include non-political / N/A",
+        value=default_non_political,
+        key=f"{key_prefix}_np",
+    )
+    show_mod = st.toggle(
+        "Include moderate",
+        value=default_moderate,
+        key=f"{key_prefix}_mod",
+    )
+
+    extra_result = None
+    if single_select_fn is not None:
+        extra_result = single_select_fn()
+
+    st.markdown("---")
+
+    visible_ideologies = [
+        i
+        for i in ALL_IDEOLOGIES
+        if (show_np or i not in NON_POLITICAL_VALUES)
+        and (show_mod or i != "moderate")
+    ]
+    sel_ideos = st.pills(
+        "Account Ideology",
+        options=visible_ideologies,
+        default=visible_ideologies,
+        selection_mode="multi",
+        key=f"{key_prefix}_ideos",
+    )
+    if sel_ideos is None:
+        sel_ideos = []
+
+    with st.popover("Select Account Categories", use_container_width=True):
+        c_all, c_none = st.columns(2)
+        if c_all.button("Select All", key=f"{key_prefix}_cat_all", use_container_width=True):
+            st.session_state[f"{key_prefix}_cats"] = ALL_CATEGORIES
+        if c_none.button("Clear", key=f"{key_prefix}_cat_none", use_container_width=True):
+            st.session_state[f"{key_prefix}_cats"] = []
+
+        sel_cats = st.multiselect(
+            "Categories",
+            options=ALL_CATEGORIES,
+            default=ALL_CATEGORIES,
+            key=f"{key_prefix}_cats",
+            label_visibility="collapsed",
+        )
+
+    st.caption(f"{len(sel_cats)} of {len(ALL_CATEGORIES)} categories selected")
+
+    excluded = set()
+    if not show_np:
+        excluded.update(NON_POLITICAL_VALUES)
+    if not show_mod:
+        excluded.add("moderate")
+
+    sub_df = data_df[
+        (data_df["account_category"].isin(sel_cats))
+        & (data_df["account_ideology"].isin(sel_ideos))
+        & (~data_df["account_ideology"].isin(excluded))
     ]
 
-active_typology_order = [
-    t for t in TYPOLOGY_ORDER if show_non_political or t != "not applicable"
-]
-extra_typologies = sorted(
-    set(filtered_df["account_typology"].unique()) - set(TYPOLOGY_ORDER)
-)
-active_typology_order.extend(extra_typologies)
+    active_order = [
+        i
+        for i in IDEOLOGY_ORDER
+        if i not in excluded and i in sub_df["account_ideology"].unique()
+    ]
+    extra = sorted(set(sub_df["account_ideology"].unique()) - set(IDEOLOGY_ORDER))
+    active_order.extend(extra)
 
-# --- Main Title & Top Raw Data Expander ---
-st.title("Instagram Typology Exploration")
+    if not active_order:
+        active_order = [i for i in IDEOLOGY_ORDER if i not in excluded]
 
-with st.expander("View Raw Data", expanded=False):
-    st.write(
-        "The following columns are LLM labels by Qwen: account_category, account_typology, account_ideology, typology_justification, typology_certainty, and account_summary."
-    )
-    st.dataframe(filtered_df, use_container_width=True)
+    return sub_df, active_order, extra_result
 
-# --- Primary Timeline Charts ---
-def render_ideology_chart(df_subset, title):
+
+st.title("Instagram Ideology Exploration")
+
+# ==============================================================================
+# 1. PRIMARY IDEOLOGY TIMELINE
+# ==============================================================================
+st.markdown('<div id="timeline" class="section-anchor"></div>', unsafe_allow_html=True)
+st.header("1. Ideology Exposure Timeline (Left vs. Right Devices)")
+
+col_f1, col_v1 = st.columns([1, 3.2], gap="large")
+
+with col_f1:
+    with st.container(border=True):
+        tl_df, tl_order, color_by = render_filter_panel(
+            "timeline",
+            single_select_fn=lambda: st.radio(
+                "Color Dots By",
+                options=["account_ideology", "account_category"],
+                index=0,
+                format_func=lambda x: x.replace("_", " ").title(),
+                key="timeline_color_by",
+            ),
+        )
+
+
+def render_ideology_chart(df_subset, title, active_order, color_col):
     if df_subset.empty:
         st.info(f"No data available for {title} with current filters.")
         return
 
-    color_map = (
-        TYPOLOGY_COLORS if color_by == "account_typology" else IDEOLOGY_COLORS
-    )
+    color_map = IDEOLOGY_COLORS if color_col == "account_ideology" else None
 
     fig = px.strip(
         df_subset,
-        x="relative_capture_time",
-        y="account_typology",
-        color=color_by,
+        x="ideology_relative_capture_time",
+        y="account_ideology",
+        color=color_col,
         color_discrete_map=color_map,
         category_orders={
-            "account_typology": active_typology_order,
-            "account_ideology": list(IDEOLOGY_COLORS.keys()),
+            "account_ideology": active_order,
+            "account_category": ALL_CATEGORIES,
         },
         hover_data=[
             "account",
+            "id",
             "device_id",
+            "captured_at",
             "account_category",
             "account_ideology",
-            "typology_certainty",
-            "account_summary",
+            "qwen_certainty",
         ],
         stripmode="overlay",
     )
@@ -140,9 +309,9 @@ def render_ideology_chart(df_subset, title):
     fig.update_layout(
         title=title,
         xaxis_title="Relative Capture Time",
-        yaxis_title="Account Typology",
-        legend_title=color_by.replace("_", " ").title(),
-        height=max(380, len(active_typology_order) * 42),
+        yaxis_title="Account Ideology",
+        legend_title=color_col.replace("_", " ").title(),
+        height=max(340, len(active_order) * 46),
         margin=dict(l=20, r=20, t=40, b=20),
         plot_bgcolor="white",
     )
@@ -151,36 +320,67 @@ def render_ideology_chart(df_subset, title):
         showgrid=True,
         gridcolor="#eeeeee",
         categoryorder="array",
-        categoryarray=active_typology_order,
+        categoryarray=active_order,
     )
 
     st.plotly_chart(fig, use_container_width=True)
 
 
-left_df = filtered_df[filtered_df["device_ideology"] == "left"]
-right_df = filtered_df[filtered_df["device_ideology"] == "right"]
+with col_v1:
+    render_ideology_chart(
+        tl_df[tl_df["device_ideology"] == "left"],
+        "Device Ideology: Left",
+        tl_order,
+        color_by,
+    )
+    render_ideology_chart(
+        tl_df[tl_df["device_ideology"] == "right"],
+        "Device Ideology: Right",
+        tl_order,
+        color_by,
+    )
 
-render_ideology_chart(left_df, "Device Ideology: Left")
-render_ideology_chart(right_df, "Device Ideology: Right")
+section_divider()
 
-# --- Additional Exploration Expanders ---
+# ==============================================================================
+# 2. PROPORTIONAL DISTRIBUTION COMPARISON
+# ==============================================================================
+st.markdown('<div id="ideology-share" class="section-anchor"></div>', unsafe_allow_html=True)
+st.header("2. Ideology Share (Left vs. Right Devices)")
 
-# 1. Proportional Distribution Comparison
-with st.expander("Typology & Ideology Share (Left vs. Right Devices)", expanded=False):
-    if filtered_df.empty:
+col_f2, col_v2 = st.columns([1, 3.2], gap="large")
+
+
+def render_share_controls():
+    metric = st.radio(
+        "Metric",
+        options=["Percentage (%)", "Raw Count"],
+        index=0,
+        key="dist_metric",
+    )
+    color_col = st.radio(
+        "Color Bars By",
+        options=["account_ideology", "account_category"],
+        index=0,
+        format_func=lambda x: x.replace("_", " ").title(),
+        key="share_color_by",
+    )
+    return metric, color_col
+
+
+with col_f2:
+    with st.container(border=True):
+        share_df, share_order, (norm_mode, share_color_by) = render_filter_panel(
+            "share",
+            single_select_fn=render_share_controls,
+        )
+
+with col_v2:
+    if share_df.empty:
         st.info("No data available with current filters.")
     else:
-        col1, col2 = st.columns([3, 1])
-        with col2:
-            norm_mode = st.radio(
-                "Metric",
-                options=["Percentage (%)", "Raw Count"],
-                index=0,
-                key="dist_metric",
-            )
-
         dist_df = (
-            filtered_df.groupby(["device_ideology", "account_typology"])
+            share_df.groupby(["device_ideology", share_color_by])
             .size()
             .reset_index(name="count")
         )
@@ -193,126 +393,233 @@ with st.expander("Typology & Ideology Share (Left vs. Right Devices)", expanded=
             dist_df["value"] = dist_df["count"]
             x_label = "Account Appearances"
 
+        color_map = IDEOLOGY_COLORS if share_color_by == "account_ideology" else None
+
         fig_bar = px.bar(
             dist_df,
             x="value",
             y="device_ideology",
-            color="account_typology",
+            color=share_color_by,
             orientation="h",
-            color_discrete_map=TYPOLOGY_COLORS,
+            color_discrete_map=color_map,
             category_orders={
-                "account_typology": active_typology_order,
+                "account_ideology": share_order,
+                "account_category": ALL_CATEGORIES,
                 "device_ideology": ["left", "right"],
             },
             labels={"value": x_label, "device_ideology": "Device Ideology"},
         )
         fig_bar.update_layout(
             barmode="stack",
-            height=260,
+            height=320,
             margin=dict(l=20, r=20, t=20, b=20),
             plot_bgcolor="white",
-            legend_title="Account Typology",
+            legend_title=share_color_by.replace("_", " ").title(),
         )
         st.plotly_chart(fig_bar, use_container_width=True)
 
-# 2. Category x Typology Heatmap
-with st.expander("Category vs. Typology Matrix", expanded=False):
-    if filtered_df.empty:
-        st.info("No data available with current filters.")
-    else:
-        device_choice = st.radio(
-            "Device Group",
-            options=["All Filtered", "Left Devices", "Right Devices"],
-            horizontal=True,
-            key="heatmap_device",
+section_divider()
+
+# ==============================================================================
+# 3. CATEGORY X IDEOLOGY HEATMAP
+# ==============================================================================
+st.markdown('<div id="category-matrix" class="section-anchor"></div>', unsafe_allow_html=True)
+st.header("3. Category vs. Ideology Matrix")
+
+col_f3, col_v3 = st.columns([1, 3.2], gap="large")
+
+with col_f3:
+    with st.container(border=True):
+        hm_base_df, hm_order, device_choice = render_filter_panel(
+            "heatmap",
+            single_select_fn=lambda: st.radio(
+                "Device Group",
+                options=["All Filtered", "Left Devices", "Right Devices"],
+                key="heatmap_device",
+            ),
         )
-        hm_df = filtered_df
-        if device_choice == "Left Devices":
-            hm_df = left_df
-        elif device_choice == "Right Devices":
-            hm_df = right_df
 
-        if hm_df.empty:
-            st.info("No data for selected device group.")
-        else:
-            ct = pd.crosstab(hm_df["account_typology"], hm_df["account_category"])
-            ct = ct.reindex(
-                [t for t in active_typology_order if t in ct.index]
-            )
-            fig_hm = px.imshow(
-                ct,
-                text_auto=True,
-                aspect="auto",
-                color_continuous_scale="Blues",
-                labels=dict(
-                    x="Account Category",
-                    y="Account Typology",
-                    color="Appearances",
-                ),
-            )
-            fig_hm.update_layout(
-                height=max(350, len(ct) * 38),
-                margin=dict(l=20, r=20, t=20, b=20),
-            )
-            st.plotly_chart(fig_hm, use_container_width=True)
+with col_v3:
+    hm_df = hm_base_df
+    if device_choice == "Left Devices":
+        hm_df = hm_base_df[hm_base_df["device_ideology"] == "left"]
+    elif device_choice == "Right Devices":
+        hm_df = hm_base_df[hm_base_df["device_ideology"] == "right"]
 
-# 3. Top Accounts & LLM Justification Inspector
-with st.expander("Account Leaderboard & LLM Justification Inspector", expanded=False):
-    if filtered_df.empty:
+    if hm_df.empty:
+        st.info("No data for selected device group and filters.")
+    else:
+        ct = pd.crosstab(hm_df["account_ideology"], hm_df["account_category"])
+        ct = ct.reindex([i for i in hm_order if i in ct.index])
+        fig_hm = px.imshow(
+            ct,
+            text_auto=True,
+            aspect="auto",
+            color_continuous_scale="Blues",
+            labels=dict(
+                x="Account Category",
+                y="Account Ideology",
+                color="Appearances",
+            ),
+        )
+        fig_hm.update_layout(
+            height=max(360, len(ct) * 48),
+            margin=dict(l=20, r=20, t=20, b=20),
+        )
+        st.plotly_chart(fig_hm, use_container_width=True)
+
+section_divider()
+
+# ==============================================================================
+# 4. SINGLE DEVICE SESSION TRAJECTORY
+# ==============================================================================
+st.markdown('<div id="device-trajectory" class="section-anchor"></div>', unsafe_allow_html=True)
+st.header("4. Single Device Session Trajectory")
+
+col_f4, col_v4 = st.columns([1, 3.2], gap="large")
+
+all_available_devices = sorted(data_df["device_id"].dropna().unique().tolist())
+
+
+def render_trajectory_controls():
+    dev = (
+        st.selectbox(
+            "Select Device ID",
+            options=all_available_devices,
+            format_func=lambda d: f"Device {d} ({data_df.loc[data_df['device_id'] == d, 'device_ideology'].iloc[0]})",
+            key="traj_device_select",
+        )
+        if all_available_devices
+        else None
+    )
+    color_col = st.radio(
+        "Color Dots By",
+        options=["account_ideology", "account_category"],
+        index=0,
+        format_func=lambda x: x.replace("_", " ").title(),
+        key="traj_color_by",
+    )
+    return dev, color_col
+
+
+with col_f4:
+    with st.container(border=True):
+        traj_df, traj_order, (selected_device, traj_color_by) = render_filter_panel(
+            "trajectory",
+            single_select_fn=render_trajectory_controls,
+        )
+
+with col_v4:
+    dev_df = (
+        traj_df[traj_df["device_id"] == selected_device].sort_values(
+            "device_relative_capture_time"
+        )
+        if selected_device is not None
+        else pd.DataFrame()
+    )
+
+    if dev_df.empty:
+        st.info("No trajectory data available for this device with current filters.")
+    else:
+        color_map = IDEOLOGY_COLORS if traj_color_by == "account_ideology" else None
+
+        fig_dev = px.scatter(
+            dev_df,
+            x="device_relative_capture_time",
+            y="account_ideology",
+            color=traj_color_by,
+            color_discrete_map=color_map,
+            category_orders={
+                "account_ideology": traj_order,
+                "account_category": ALL_CATEGORIES,
+            },
+            hover_data=["account", "id", "captured_at", "account_category", "qwen_certainty"],
+        )
+        fig_dev.update_traces(marker=dict(size=10))
+        fig_dev.update_layout(
+            height=max(360, len(traj_order) * 48),
+            margin=dict(l=20, r=20, t=20, b=20),
+            plot_bgcolor="white",
+            showlegend=(traj_color_by == "account_category"),
+            legend_title=traj_color_by.replace("_", " ").title(),
+            xaxis_title="Device Relative Capture Time",
+            yaxis_title="Account Ideology",
+        )
+        fig_dev.update_xaxes(showgrid=True, gridcolor="#eeeeee")
+        fig_dev.update_yaxes(
+            showgrid=True,
+            gridcolor="#eeeeee",
+            categoryorder="array",
+            categoryarray=traj_order,
+        )
+        st.plotly_chart(fig_dev, use_container_width=True)
+
+section_divider()
+
+# ==============================================================================
+# 5. TOP ACCOUNTS & QWEN LABEL INSPECTOR
+# ==============================================================================
+st.markdown('<div id="leaderboard" class="section-anchor"></div>', unsafe_allow_html=True)
+st.header("5. Account Leaderboard & Qwen Label Inspector")
+
+col_f5, col_v5 = st.columns([1, 3.2], gap="large")
+
+with col_f5:
+    with st.container(border=True):
+        lb_df, _, account_query = render_filter_panel(
+            "leaderboard",
+            single_select_fn=lambda: st.text_input("Search handle or ID", "", key="lb_search")
+            .strip()
+            .lower(),
+        )
+        cert_series = data_df["qwen_certainty"].fillna("Unlabeled").astype(str)
+        cert_values = sorted(cert_series.unique().tolist())
+        selected_cert = st.pills(
+            "Qwen Certainty",
+            options=cert_values,
+            default=cert_values,
+            selection_mode="multi",
+            key="lb_cert",
+        )
+        if selected_cert is None:
+            selected_cert = []
+
+with col_v5:
+    if lb_df.empty:
         st.info("No data available with current filters.")
     else:
-        search_col, cert_col = st.columns([2, 1])
-        with search_col:
-            account_query = st.text_input(
-                "Search account handle or summary keyword", ""
-            ).strip().lower()
-        with cert_col:
-            # Handle numeric or categorical certainty gracefully
-            cert_values = sorted(
-                filtered_df["typology_certainty"].dropna().unique().tolist()
-            )
-            selected_cert = st.multiselect(
-                "Filter by Typology Certainty",
-                options=cert_values,
-                default=cert_values,
-            )
-
-        inspect_df = filtered_df[
-            filtered_df["typology_certainty"].isin(selected_cert)
+        inspect_df = lb_df.copy()
+        inspect_df["qwen_certainty_display"] = (
+            inspect_df["qwen_certainty"].fillna("Unlabeled").astype(str)
+        )
+        inspect_df = inspect_df[
+            inspect_df["qwen_certainty_display"].isin(selected_cert)
         ]
+
         if account_query:
             inspect_df = inspect_df[
-                inspect_df["account"].str.lower().str.contains(account_query, na=False)
-                | inspect_df["account_summary"]
-                .str.lower()
-                .str.contains(account_query, na=False)
+                inspect_df["account"].astype(str).str.lower().str.contains(account_query, na=False)
+                | inspect_df["id"].astype(str).str.lower().str.contains(account_query, na=False)
             ]
 
         summary_table = (
             inspect_df.groupby(
                 [
                     "account",
-                    "account_typology",
+                    "id",
                     "account_ideology",
                     "account_category",
-                    "typology_certainty",
-                    "typology_justification",
-                    "account_summary",
+                    "qwen_certainty_display",
                 ],
                 dropna=False,
             )
             .agg(
                 total_appearances=("device_id", "count"),
-                left_device_hits=(
-                    "device_ideology",
-                    lambda s: (s == "left").sum(),
-                ),
-                right_device_hits=(
-                    "device_ideology",
-                    lambda s: (s == "right").sum(),
-                ),
+                left_device_hits=("device_ideology", lambda s: (s == "left").sum()),
+                right_device_hits=("device_ideology", lambda s: (s == "right").sum()),
             )
             .reset_index()
+            .rename(columns={"qwen_certainty_display": "qwen_certainty"})
             .sort_values("total_appearances", ascending=False)
         )
 
@@ -320,59 +627,32 @@ with st.expander("Account Leaderboard & LLM Justification Inspector", expanded=F
             summary_table[
                 [
                     "account",
+                    "id",
                     "total_appearances",
                     "left_device_hits",
                     "right_device_hits",
-                    "account_typology",
                     "account_ideology",
                     "account_category",
-                    "typology_certainty",
-                    "typology_justification",
-                    "account_summary",
+                    "qwen_certainty",
                 ]
             ],
             use_container_width=True,
             hide_index=True,
         )
 
-# 4. Single Device Trajectory Inspector
-with st.expander("Single Device Session Trajectory", expanded=False):
-    available_devices = sorted(filtered_df["device_id"].dropna().unique().tolist())
-    if not available_devices:
-        st.info("No devices available with current filters.")
-    else:
-        selected_device = st.selectbox(
-            "Select Device ID",
-            options=available_devices,
-            format_func=lambda d: f"Device {d} ({data_df.loc[data_df['device_id'] == d, 'device_ideology'].iloc[0]})",
-        )
-        dev_df = filtered_df[filtered_df["device_id"] == selected_device].sort_values(
-            "relative_capture_time"
-        )
+section_divider()
 
-        fig_dev = px.scatter(
-            dev_df,
-            x="relative_capture_time",
-            y="account_typology",
-            color="account_typology",
-            color_discrete_map=TYPOLOGY_COLORS,
-            category_orders={"account_typology": active_typology_order},
-            hover_data=["account", "account_category", "typology_justification"],
-        )
-        fig_dev.update_traces(marker=dict(size=10))
-        fig_dev.update_layout(
-            height=max(320, len(active_typology_order) * 36),
-            margin=dict(l=20, r=20, t=20, b=20),
-            plot_bgcolor="white",
-            showlegend=False,
-            xaxis_title="Relative Capture Time",
-            yaxis_title="Account Typology",
-        )
-        fig_dev.update_xaxes(showgrid=True, gridcolor="#eeeeee")
-        fig_dev.update_yaxes(
-            showgrid=True,
-            gridcolor="#eeeeee",
-            categoryorder="array",
-            categoryarray=active_typology_order,
-        )
-        st.plotly_chart(fig_dev, use_container_width=True)
+# ==============================================================================
+# 6. RAW DATA TABLE
+# ==============================================================================
+st.markdown('<div id="raw-data" class="section-anchor"></div>', unsafe_allow_html=True)
+st.header("6. Raw Data")
+
+col_f6, col_v6 = st.columns([1, 3.2], gap="large")
+
+with col_f6:
+    with st.container(border=True):
+        raw_df, _, _ = render_filter_panel("raw")
+
+with col_v6:
+    st.dataframe(raw_df, use_container_width=True)

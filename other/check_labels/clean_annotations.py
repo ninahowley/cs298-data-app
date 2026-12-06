@@ -19,11 +19,14 @@ annotations_df["user_ideology"] = annotations_df["user_label"].map(map_ideology)
 annotations_df = annotations_df.drop(columns=["user_label"])
 annotations_df = annotations_df.rename(columns={"user_ideology":"user_label"})
 
-
 labels_df = pd.read_csv("instagram_labelled_ideology.csv", encoding="utf-8")
-labels_df = labels_df[["id", "ideology", "ideology_certainty"]]
+labels_df = labels_df[["id", "category", "ideology", "ideology_certainty"]]
 
 labels_df = labels_df.rename(columns={"ideology": "qwen_label", "ideology_certainty": "qwen_certainty"})
 
 merged_df = annotations_df.merge(labels_df, on="id", how="left")
 merged_df.to_csv("annotations.csv", encoding="utf-8", index=False)
+
+
+merged_df = merged_df.drop(columns=["user", "user_label"])
+merged_df.to_csv("../../data/annotations.csv", encoding="utf-8", index=False)
