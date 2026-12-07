@@ -53,9 +53,11 @@ IDEOLOGY_ORDER = [
     "not applicable",
 ]
 
-NON_POLITICAL_VALUES = {"non-political", "not applicable"}
 ALL_CATEGORIES = sorted(data_df["account_category"].unique().tolist())
-ALL_IDEOLOGIES = sorted(data_df["account_ideology"].unique().tolist())
+ALL_IDEOLOGIES = [
+    i for i in IDEOLOGY_ORDER if i in data_df["account_ideology"].unique()
+] + sorted(set(data_df["account_ideology"].unique()) - set(IDEOLOGY_ORDER))
+DEFAULT_IDEOLOGIES = [i for i in ["left", "right"] if i in ALL_IDEOLOGIES]
 
 
 # --- Global Styling & Fixed Top Navbar ---
@@ -71,44 +73,6 @@ st.markdown(
     }
     header[data-testid="stHeader"] * {
         pointer-events: auto;
-    }
-    .block-container {
-        padding-top: 4.5rem;
-        padding-bottom: 4rem;
-        max-width: 1440px;
-    }
-    .top-navbar {
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        z-index: 999990;
-        background-color: #f8fafc;
-        padding: 0.65rem 7rem 0.65rem 2rem;
-        border-bottom: 2px solid #cbd5e1;
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.75rem;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-    }
-    .nav-links {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.5rem;
-    }
-    .top-navbar a {
-        text-decoration: none;
-        color: #1e293b;
-        background-color: #ffffff;
-        padding: 0.42rem 0.9rem;
-        border-radius: 4px;
-        font-size: 0.875rem;
-        font-weight: 600;
-        border: 1px solid #cbd5e1;
-        transition: background-color 0.15s ease, border-color 0.15s ease;
     }
     .block-container {
         padding-top: 4.5rem;
@@ -217,6 +181,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+
 def section_divider():
     st.markdown('<hr class="bold-divider">', unsafe_allow_html=True)
 
@@ -225,40 +190,21 @@ def section_divider():
 def render_filter_panel(
     key_prefix,
     single_select_fn=None,
-    default_non_political=False,
-    default_moderate=False,
 ):
     """
-    Renders toggles + optional section-specific single-select controls at top,
-    followed by compact Account Ideology pills and a Category selector popover.
+    Renders optional section-specific single-select controls at top,
+    followed by clickable Account Ideology pills (only 'left' and 'right'
+    selected by default) and a Category selector popover.
     """
-    show_np = st.toggle(
-        "Include non-political / N/A",
-        value=default_non_political,
-        key=f"{key_prefix}_np",
-    )
-    show_mod = st.toggle(
-        "Include moderate",
-        value=default_moderate,
-        key=f"{key_prefix}_mod",
-    )
-
     extra_result = None
     if single_select_fn is not None:
         extra_result = single_select_fn()
+        st.markdown("---")
 
-    st.markdown("---")
-
-    visible_ideologies = [
-        i
-        for i in ALL_IDEOLOGIES
-        if (show_np or i not in NON_POLITICAL_VALUES)
-        and (show_mod or i != "moderate")
-    ]
     sel_ideos = st.pills(
         "Account Ideology",
-        options=visible_ideologies,
-        default=visible_ideologies,
+        options=ALL_IDEOLOGIES,
+        default=DEFAULT_IDEOLOGIES,
         selection_mode="multi",
         key=f"{key_prefix}_ideos",
     )
@@ -282,28 +228,19 @@ def render_filter_panel(
 
     st.caption(f"{len(sel_cats)} of {len(ALL_CATEGORIES)} categories selected")
 
-    excluded = set()
-    if not show_np:
-        excluded.update(NON_POLITICAL_VALUES)
-    if not show_mod:
-        excluded.add("moderate")
-
     sub_df = data_df[
         (data_df["account_category"].isin(sel_cats))
         & (data_df["account_ideology"].isin(sel_ideos))
-        & (~data_df["account_ideology"].isin(excluded))
     ]
 
     active_order = [
-        i
-        for i in IDEOLOGY_ORDER
-        if i not in excluded and i in sub_df["account_ideology"].unique()
+        i for i in IDEOLOGY_ORDER if i in sel_ideos
     ]
-    extra = sorted(set(sub_df["account_ideology"].unique()) - set(IDEOLOGY_ORDER))
+    extra = sorted(set(sel_ideos) - set(IDEOLOGY_ORDER))
     active_order.extend(extra)
 
     if not active_order:
-        active_order = [i for i in IDEOLOGY_ORDER if i not in excluded]
+        active_order = list(IDEOLOGY_ORDER)
 
     return sub_df, active_order, extra_result
 
